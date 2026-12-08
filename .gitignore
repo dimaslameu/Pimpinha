@@ -1,0 +1,15 @@
+# .NET
+bin/
+obj/
+backend/wwwroot/uploads/
+
+# Node / Vite / React
+node_modules/
+dist/
+.vite/
+*.local
+*.tsbuildinfo
+
+# IDE / OS
+.vscode/
+.DS_Store
