@@ -1,34 +1,71 @@
-using System.Collections.Concurrent;
+using Microsoft.EntityFrameworkCore;
+using QuizBackend.Data;
 using QuizBackend.Models;
 
 namespace QuizBackend.Services;
 
 public class TemplateRepository
 {
-    private readonly ConcurrentDictionary<string, JogoPronto> _templates = new();
+    private readonly QuizDbContext _db;
 
-    public TemplateRepository()
+    public TemplateRepository(QuizDbContext db)
     {
-        Seed();
+        _db = db;
     }
 
-    public IEnumerable<JogoPronto> GetAll() => _templates.Values;
+    public async Task<List<JogoPronto>> GetAllAsync() =>
+        await _db.JogosProntos
+            .AsNoTracking()
+            .Include(j => j.Rodadas.OrderBy(r => r.Ordem))
+                .ThenInclude(r => r.Perguntas.OrderBy(p => p.Ordem))
+                    .ThenInclude(p => p.Alternativas)
+            .OrderBy(j => j.CriadoEm)
+            .ToListAsync();
 
-    public JogoPronto? GetById(string id) =>
-        _templates.TryGetValue(id, out var template) ? template : null;
+    public async Task<JogoPronto?> GetByIdAsync(string id) =>
+        await _db.JogosProntos
+            .AsNoTracking()
+            .Include(j => j.Rodadas.OrderBy(r => r.Ordem))
+                .ThenInclude(r => r.Perguntas.OrderBy(p => p.Ordem))
+                    .ThenInclude(p => p.Alternativas)
+            .FirstOrDefaultAsync(j => j.Id == id);
 
-    public JogoPronto Add(JogoPronto template)
+    public async Task<JogoPronto> AddAsync(JogoPronto template)
     {
         if (string.IsNullOrWhiteSpace(template.Id))
             template.Id = Guid.NewGuid().ToString("N");
 
-        _templates[template.Id] = template;
+        template.CriadoEm = DateTime.UtcNow;
+
+        for (var rIdx = 0; rIdx < template.Rodadas.Count; rIdx++)
+        {
+            var rodada = template.Rodadas[rIdx];
+            if (string.IsNullOrWhiteSpace(rodada.Id))
+                rodada.Id = Guid.NewGuid().ToString("N");
+            rodada.JogoProntoId = template.Id;
+            rodada.Ordem = rIdx;
+
+            for (var pIdx = 0; pIdx < rodada.Perguntas.Count; pIdx++)
+            {
+                var pergunta = rodada.Perguntas[pIdx];
+                if (string.IsNullOrWhiteSpace(pergunta.Id))
+                    pergunta.Id = Guid.NewGuid().ToString("N");
+                pergunta.RodadaId = rodada.Id;
+                pergunta.Ordem = pIdx;
+            }
+        }
+
+        _db.JogosProntos.Add(template);
+        await _db.SaveChangesAsync();
         return template;
     }
 
-    private void Seed()
+    public async Task SeedIfEmptyAsync()
     {
-        Add(new JogoPronto
+        if (await _db.JogosProntos.AnyAsync())
+            return;
+
+        await AddAsync(new JogoPronto
         {
             Id = "melhor-do-mundo",
             Titulo = "Melhor do Mundo",
@@ -92,7 +129,7 @@ public class TemplateRepository
             }
         });
 
-        Add(new JogoPronto
+        await AddAsync(new JogoPronto
         {
             Id = "sabixao-dos-animais",
             Titulo = "Sabixão dos Animais",
@@ -136,7 +173,7 @@ public class TemplateRepository
             }
         });
 
-        Add(new JogoPronto
+        await AddAsync(new JogoPronto
         {
             Id = "quiz-pokemon",
             Titulo = "Quiz Pokémon",

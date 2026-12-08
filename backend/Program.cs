@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using QuizBackend.Data;
 using QuizBackend.Hubs;
 using QuizBackend.Models;
 using QuizBackend.Services;
@@ -15,16 +17,39 @@ builder.Services.AddCors(options =>
     });
 });
 
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? "Server=localhost;Port=3306;Database=quiz_db;User=root;Password=root;";
+
+builder.Services.AddDbContext<QuizDbContext>(options =>
+    options.UseMySql(connectionString, new MariaDbServerVersion(new Version(10, 11, 0))));
+
 builder.Services.AddSignalR(options =>
 {
     options.MaximumReceiveMessageSize = 1024 * 1024; // 1 MB para suportar avatares em DataURL
 });
-builder.Services.AddSingleton<TemplateRepository>();
+builder.Services.AddScoped<TemplateRepository>();
 builder.Services.AddSingleton<RoomStateService>();
 builder.Services.AddSingleton<GameLoopService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<GameLoopService>());
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        var db = scope.ServiceProvider.GetRequiredService<QuizDbContext>();
+        await db.Database.MigrateAsync();
+
+        var repo = scope.ServiceProvider.GetRequiredService<TemplateRepository>();
+        await repo.SeedIfEmptyAsync();
+    }
+    catch (Exception ex)
+    {
+        logger.LogWarning(ex, "Não foi possível conectar/migrar o MariaDB na inicialização.");
+    }
+}
 
 app.UseCors();
 
@@ -34,12 +59,12 @@ app.UseStaticFiles();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
-app.MapGet("/api/templates", (TemplateRepository repo) =>
-    Results.Ok(repo.GetAll()));
+app.MapGet("/api/templates", async (TemplateRepository repo) =>
+    Results.Ok(await repo.GetAllAsync()));
 
-app.MapPost("/api/templates", (JogoPronto template, TemplateRepository repo) =>
+app.MapPost("/api/templates", async (JogoPronto template, TemplateRepository repo) =>
 {
-    var created = repo.Add(template);
+    var created = await repo.AddAsync(template);
     return Results.Created($"/api/templates/{created.Id}", created);
 });
 
