@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useQuizSession } from '../../contexts/QuizSessionContext';
 import { TestPageId } from '../../types/quiz';
+import { PimpinhaIcon } from '../common/PimpinhaSplash';
 
 const AVATARES_PADRAO = ['😀', '🦊', '🐼', '🦁', '🐸', '🤖', '👽', '🦄'];
 
@@ -85,10 +86,15 @@ export const HomeScreen: React.FC = () => {
 
   return (
     <div className="card home-card">
-      <h1>🎯 Quiz Multiplayer</h1>
-      <p className="subtitle">
-        {connected ? '🟢 Conectado em tempo real' : '🟡 Conectando ao servidor...'}
-      </p>
+      <div className="brand-header">
+        <PimpinhaIcon size={58} />
+        <div>
+          <h1>Pimpinha Quiz</h1>
+          <p className="subtitle" style={{ marginBottom: 0 }}>
+            {connected ? '🟢 Conectado em tempo real' : '🟡 Conectando ao servidor...'}
+          </p>
+        </div>
+      </div>
 
       <form onSubmit={handleSubmit} className="join-form">
         <label>Código da Sala ou Código para TV</label>

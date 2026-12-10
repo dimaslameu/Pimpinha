@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { QuizSessionProvider, useQuizSession } from './contexts/QuizSessionContext';
+import { PimpinhaSplash } from './components/common/PimpinhaSplash';
 import { HomeScreen } from './components/home/HomeScreen';
 import { Step1FormatChoice } from './components/wizard/Step1FormatChoice';
 import { ManualBuilder } from './components/wizard/ManualBuilder';
@@ -52,10 +53,15 @@ const ScreenRouter: React.FC = () => {
   );
 };
 
-export const App: React.FC = () => (
-  <QuizSessionProvider>
-    <ScreenRouter />
-  </QuizSessionProvider>
-);
+export const App: React.FC = () => {
+  const [showSplash, setShowSplash] = useState(true);
+
+  return (
+    <QuizSessionProvider>
+      {showSplash && <PimpinhaSplash onFinish={() => setShowSplash(false)} />}
+      <ScreenRouter />
+    </QuizSessionProvider>
+  );
+};
 
 export default App;

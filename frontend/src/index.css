@@ -1,12 +1,18 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  background: #0f172a;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #0b1120;
   color: #f8fafc;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+  background: radial-gradient(circle at top right, #1e1b4b 0%, #0b1120 55%, #090d16 100%);
+  overflow-x: hidden;
 }
 
 .app-shell {
@@ -15,17 +21,35 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
+  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+  width: 100%;
 }
 
 .card {
-  background: #1e293b;
-  border: 1px solid #334155;
-  border-radius: 16px;
-  padding: 2rem;
+  background: rgba(30, 41, 59, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 20px;
+  padding: clamp(1.15rem, 3.5vw, 2rem);
   width: 100%;
   max-width: 640px;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+  overflow-x: hidden;
+}
+
+.brand-header {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 1.25rem;
+}
+
+.brand-header h1 {
+  margin: 0 0 0.25rem;
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  background: linear-gradient(90deg, #f59e0b, #f472b6, #38bdf8);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .subtitle {
@@ -63,16 +87,18 @@ button:disabled {
 }
 
 .btn-primary {
-  background: #6366f1;
+  background: linear-gradient(135deg, #6366f1, #ec4899);
   color: white;
   width: 100%;
+  box-shadow: 0 6px 18px rgba(236, 72, 153, 0.25);
 }
 
 .btn-create-room {
-  background: #10b981;
+  background: linear-gradient(135deg, #10b981, #059669);
   color: white;
   width: 100%;
   font-size: 1.1rem;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.25);
 }
 
 .btn-secondary {
@@ -269,31 +295,35 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 1rem;
+  overflow-y: auto;
   z-index: 50;
 }
 
 .modal-content {
   position: relative;
-  max-width: 90vw;
-  max-height: 90vh;
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
 }
 
 .modal-img {
-  max-width: 90vw;
-  max-height: 85vh;
+  display: block;
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 4rem);
   border-radius: 12px;
 }
 
 .modal-close {
   position: absolute;
-  top: -12px;
-  right: -12px;
+  top: 8px;
+  right: 8px;
   background: #ef4444;
   color: white;
   border-radius: 50%;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   padding: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 
 .tv-container {
@@ -1248,6 +1278,189 @@ button:disabled {
 .tv-floating-msg span {
   font-size: 0.95rem;
   word-break: break-word;
+}
+
+/* Splash Inicial da Pimpinha */
+.pimpinha-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: radial-gradient(circle at center, #1e1b4b 0%, #0b1120 70%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  transition: opacity 0.6s ease-out;
+  cursor: pointer;
+}
+
+.pimpinha-splash.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pimpinha-stage {
+  position: relative;
+  width: min(520px, 92vw);
+  height: 170px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+
+.pimpinha-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #ec4899, #f59e0b, transparent);
+}
+
+@keyframes pimpinhaRunIn {
+  0% { transform: translateX(-140px); }
+  100% { transform: translateX(calc(min(520px, 92vw) * 0.36)); }
+}
+
+@keyframes pimpinhaBounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes pawSwingA {
+  0%, 100% { transform: rotate(-16deg); transform-origin: top center; }
+  50% { transform: rotate(18deg); transform-origin: top center; }
+}
+
+@keyframes pawSwingB {
+  0%, 100% { transform: rotate(18deg); transform-origin: top center; }
+  50% { transform: rotate(-16deg); transform-origin: top center; }
+}
+
+@keyframes pimpinhaTailWag {
+  0%, 100% { transform: rotate(-18deg); transform-origin: 26px 62px; }
+  50% { transform: rotate(22deg); transform-origin: 26px 62px; }
+}
+
+.pimpinha-runner {
+  position: relative;
+  margin-bottom: 14px;
+  animation: pimpinhaRunIn 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.pimpinha-runner:not(.arrived) .pimpinha-svg {
+  animation: pimpinhaBounce 0.25s infinite;
+}
+
+.pimpinha-svg {
+  width: 170px;
+  height: 115px;
+}
+
+.paw-a { animation: pawSwingA 0.25s infinite; }
+.paw-b { animation: pawSwingB 0.25s infinite; }
+.pimpinha-tail-wag { animation: pimpinhaTailWag 0.16s infinite; }
+
+.pimpinha-floor-bone {
+  position: absolute;
+  right: 18%;
+  bottom: 22px;
+  font-size: 2.2rem;
+  animation: pimpinhaBounce 0.6s infinite;
+}
+
+.pimpinha-hearts {
+  position: absolute;
+  top: -12px;
+  left: 55%;
+  font-size: 1.5rem;
+  animation: pimpinhaBounce 0.45s infinite;
+}
+
+.pimpinha-splash-title {
+  margin: 1.25rem 0 0.25rem;
+  font-size: clamp(1.75rem, 5vw, 2.5rem);
+  background: linear-gradient(90deg, #f59e0b, #f472b6, #38bdf8);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.pimpinha-splash-skip {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+/* Correções de Responsividade Mobile para Modais e Divs */
+.tv-reaction-modal-backdrop {
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+.tv-reaction-modal {
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  overflow-y: auto;
+}
+
+@media (max-width: 768px) {
+  .tv-grid,
+  .forca-tv-grid,
+  .tv-waiting-stage {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .tv-float-lane {
+    min-height: 90px;
+    max-height: 160px;
+  }
+
+  .tv-top-bar {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .tv-timer {
+    position: static;
+  }
+}
+
+@media (max-width: 600px) {
+  .choice-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .row-inputs,
+  .actions-row,
+  .modelo-pronto-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .modelo-pronto-actions {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .test-toolbar-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .gamepad-container {
+    padding: 0.25rem 0;
+    gap: 0.75rem;
+  }
+
+  .btn-bomb {
+    width: 78px;
+    height: 78px;
+    font-size: 2rem;
+  }
 }
 
 .error-toast {
