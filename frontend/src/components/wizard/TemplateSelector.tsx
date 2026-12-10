@@ -6,7 +6,7 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
 const EMOJIS = ['🌍', '🦁', '⚡', '🧠', '🎮', '🚀', '🏆', '🎬'];
 
 export const TemplateSelector: React.FC = () => {
-  const { setScreen, criarSala } = useQuizSession();
+  const { setScreen, criarSala, setTemplateEmEdicao } = useQuizSession();
   const [templates, setTemplates] = useState<JogoPronto[]>([]);
   const [selected, setSelected] = useState<JogoPronto | null>(null);
   const [emoji, setEmoji] = useState('🎯');
@@ -98,6 +98,18 @@ export const TemplateSelector: React.FC = () => {
       <div className="actions-row">
         <button className="btn-secondary" onClick={() => setScreen('WIZARD_STEP1')}>
           ← Voltar
+        </button>
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={!selected}
+          onClick={() => {
+            if (!selected) return;
+            setTemplateEmEdicao(selected);
+            setScreen('WIZARD_MANUAL');
+          }}
+        >
+          ✏️ Editar Jogo
         </button>
         <button
           className="btn-primary"

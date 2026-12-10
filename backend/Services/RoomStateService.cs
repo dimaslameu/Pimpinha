@@ -47,6 +47,9 @@ public class RoomStateService
     public IEnumerable<SalaAtiva> ObterSalasEmAndamento() =>
         _salas.Values.Where(s => s.Status == StatusSala.EmAndamento);
 
+    public IEnumerable<SalaAtiva> ObterSalasAtivas() =>
+        _salas.Values.Where(s => s.Status != StatusSala.Lobby && s.Status != StatusSala.Finalizado);
+
     public List<RankingItemDto> ObterRanking(SalaAtiva sala) =>
         sala.Jogadores.Values
             .OrderByDescending(j => j.PontuacaoTotal)

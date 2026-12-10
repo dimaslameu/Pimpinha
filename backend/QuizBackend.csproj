@@ -16,6 +16,8 @@
 
   <ItemGroup>
     <Compile Remove="QuizBackend.Tests/**" />
+    <Content Remove="QuizBackend.Tests/**" />
+    <None Remove="QuizBackend.Tests/**" />
   </ItemGroup>
 
 </Project>

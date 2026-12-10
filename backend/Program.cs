@@ -59,6 +59,9 @@ app.UseStaticFiles();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
+app.MapGet("/api/config", (IConfiguration config) =>
+    Results.Ok(new { sandbox = config.GetValue<bool>("Sandbox") }));
+
 app.MapGet("/api/templates", async (TemplateRepository repo) =>
     Results.Ok(await repo.GetAllAsync()));
 
@@ -66,6 +69,12 @@ app.MapPost("/api/templates", async (JogoPronto template, TemplateRepository rep
 {
     var created = await repo.AddAsync(template);
     return Results.Created($"/api/templates/{created.Id}", created);
+});
+
+app.MapPut("/api/templates/{id}", async (string id, JogoPronto template, TemplateRepository repo) =>
+{
+    var updated = await repo.UpdateAsync(id, template);
+    return updated is null ? Results.NotFound() : Results.Ok(updated);
 });
 
 app.MapPost("/api/media/upload", async (IFormFile file, HttpRequest request) =>

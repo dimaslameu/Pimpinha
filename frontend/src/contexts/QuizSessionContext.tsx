@@ -2,10 +2,17 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import * as signalR from '@microsoft/signalr';
 import {
   AppScreen,
+  BombermanEstadoCliente,
+  ForcaEstadoCliente,
+  ImpostorEstadoCliente,
+  ImpostorPapelPrivado,
   JogadorInfo,
+  JogoPronto,
+  LobbyMensagem,
   PerguntaAtiva,
   RankingItem,
   Rodada,
+  TestPageId,
 } from '../types/quiz';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -37,6 +44,26 @@ interface QuizSessionContextType {
   tvFontScale: number;
   votantes: string[];
   tvsConectadas: { id: string; nome: string }[];
+  templateEmEdicao: JogoPronto | null;
+  setTemplateEmEdicao: (t: JogoPronto | null) => void;
+  meuPlayerId: string;
+  avancoAutomatico: boolean;
+  forcaEstado: ForcaEstadoCliente | null;
+  forcaPreview: ForcaEstadoCliente | null;
+  forcaAgendada: boolean;
+  forcaFilaCount: number;
+  impostorEstado: ImpostorEstadoCliente | null;
+  impostorPapel: ImpostorPapelPrivado | null;
+  impostorAgendado: boolean;
+  impostorFilaCount: number;
+  bombermanEstado: BombermanEstadoCliente | null;
+  bombermanAgendado: boolean;
+  ultimoResultadoQuiz: { acertaram: string[]; erraram: string[]; key: number } | null;
+  sandboxMode: boolean;
+  activeTestPage: TestPageId | null;
+  mensagensLobby: LobbyMensagem[];
+  openTestPage: (id: TestPageId) => void;
+  enviarMensagemLobby: (mensagem: string) => Promise<void>;
   criarSala: (titulo: string, emoji: string, tempoLimite: number, rodadas: Rodada[]) => Promise<void>;
   entrarNaSala: (codigo: string, apelido: string, avatar: string) => Promise<void>;
   parearTV: (codigoTV: string) => Promise<void>;
@@ -44,9 +71,21 @@ interface QuizSessionContextType {
   enviarResposta: (alternativa: string) => Promise<void>;
   proximaPergunta: () => Promise<void>;
   aumentarFonteTV: () => Promise<void>;
+  configurarAvancoAutomatico: (automatico: boolean) => Promise<void>;
+  adicionarRodadaForca: (sugestao: string, palavra: string, vidas: number, tempoTurno: number, comecar: boolean) => Promise<void>;
+  enviarPreviewForcaTV: (sugestao: string, palavra: string, vidas: number, tempoTurno: number, ativo: boolean) => Promise<void>;
+  enviarPalpiteForca: (palpite: string) => Promise<void>;
+  encerrarSubJogoForca: () => Promise<void>;
+  adicionarRodadaImpostor: (tema: string, palavraSecreta: string, tempoDiscussao: number, tempoVotacao: number, comecar: boolean) => Promise<void>;
+  avancarFaseImpostor: () => Promise<void>;
+  votarImpostor: (alvoPlayerId: string) => Promise<void>;
+  encerrarSubJogoImpostor: () => Promise<void>;
+  iniciarOuAgendarBomberman: (duracaoSegundos: number, vidas: number, comecar: boolean) => Promise<void>;
+  enviarAcaoBomberman: (acao: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'BOMB') => Promise<void>;
+  encerrarSubJogoBomberman: () => Promise<void>;
 }
 
-const QuizSessionContext = createContext<QuizSessionContextType | null>(null);
+export const QuizSessionContext = createContext<QuizSessionContextType | null>(null);
 
 export const QuizSessionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [screen, setScreen] = useState<AppScreen>('HOME');
@@ -69,9 +108,38 @@ export const QuizSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [tvFontScale, setTvFontScale] = useState(1);
   const [votantes, setVotantes] = useState<string[]>([]);
   const [tvsConectadas, setTvsConectadas] = useState<{ id: string; nome: string }[]>([]);
+  const [templateEmEdicao, setTemplateEmEdicao] = useState<JogoPronto | null>(null);
+  const [meuPlayerId, setMeuPlayerId] = useState('');
+  const [avancoAutomatico, setAvancoAutomatico] = useState(false);
+  const [forcaEstado, setForcaEstado] = useState<ForcaEstadoCliente | null>(null);
+  const [forcaPreview, setForcaPreview] = useState<ForcaEstadoCliente | null>(null);
+  const [forcaAgendada, setForcaAgendada] = useState(false);
+  const [forcaFilaCount, setForcaFilaCount] = useState(0);
+  const [impostorEstado, setImpostorEstado] = useState<ImpostorEstadoCliente | null>(null);
+  const [impostorPapel, setImpostorPapel] = useState<ImpostorPapelPrivado | null>(null);
+  const [impostorAgendado, setImpostorAgendado] = useState(false);
+  const [impostorFilaCount, setImpostorFilaCount] = useState(0);
+  const [bombermanEstado, setBombermanEstado] = useState<BombermanEstadoCliente | null>(null);
+  const [bombermanAgendado, setBombermanAgendado] = useState(false);
+  const [sandboxMode, setSandboxMode] = useState(false);
+  const [activeTestPage, setActiveTestPage] = useState<TestPageId | null>(null);
+  const [mensagensLobby, setMensagensLobby] = useState<LobbyMensagem[]>([]);
+  const ladoMsgRef = useRef<'left' | 'right'>('left');
+  const [ultimoResultadoQuiz, setUltimoResultadoQuiz] = useState<{
+    acertaram: string[];
+    erraram: string[];
+    key: number;
+  } | null>(null);
 
   const connectionRef = useRef<signalR.HubConnection | null>(null);
   const roleRef = useRef<'HOST' | 'PLAYER' | 'TV' | null>(null);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/api/config`)
+      .then((r) => (r.ok ? r.json() : { sandbox: false }))
+      .then((data: { sandbox?: boolean }) => setSandboxMode(!!data.sandbox))
+      .catch(() => setSandboxMode(false));
+  }, []);
 
   useEffect(() => {
     const conn = new signalR.HubConnectionBuilder()
@@ -96,16 +164,30 @@ export const QuizSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
       setRespostaSelecionada(null);
       setFimDeRodada(null);
       setVotantes([]);
+      setUltimoResultadoQuiz(null);
     });
 
     conn.on('TimerAtualizado', (data: { segundosRestantes: number }) => {
       setTempoRestante(data.segundosRestantes);
     });
 
-    conn.on('TempoEsgotado', (data: { respostaCorreta: string; rankingAtual: RankingItem[] }) => {
-      setRespostaCorreta(data.respostaCorreta);
-      setRanking(data.rankingAtual);
-    });
+    conn.on(
+      'TempoEsgotado',
+      (data: {
+        respostaCorreta: string;
+        rankingAtual: RankingItem[];
+        acertaram?: string[];
+        erraram?: string[];
+      }) => {
+        setRespostaCorreta(data.respostaCorreta);
+        setRanking(data.rankingAtual);
+        setUltimoResultadoQuiz({
+          acertaram: data.acertaram ?? [],
+          erraram: data.erraram ?? [],
+          key: Date.now(),
+        });
+      }
+    );
 
     conn.on('FimDeRodada', (data: FimDeRodadaInfo) => {
       setFimDeRodada(data);
@@ -127,6 +209,78 @@ export const QuizSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
     conn.on('TVsAtualizadas', (data: { tvs: { id: string; nome: string }[] }) => {
       setTvsConectadas(data.tvs);
+    });
+
+    conn.on('AvancoAutomaticoAtualizado', (data: { automatico: boolean }) => {
+      setAvancoAutomatico(data.automatico);
+    });
+
+    conn.on('ForcaAgendada', (data: { rodadasNaFila: number; agendada: boolean }) => {
+      setForcaFilaCount(data.rodadasNaFila);
+      if (data.agendada) setForcaAgendada(true);
+    });
+
+    conn.on('ForcaEstadoAtualizado', (data: ForcaEstadoCliente) => {
+      setForcaEstado(data);
+      setForcaPreview(null);
+      setForcaAgendada(false);
+      setForcaFilaCount(data.rodadasNaFila);
+    });
+
+    conn.on('ForcaPreviewAtualizado', (data: ForcaEstadoCliente | null) => {
+      setForcaPreview(data);
+    });
+
+    conn.on('ForcaEncerrada', () => {
+      setForcaEstado(null);
+      setForcaAgendada(false);
+      setForcaFilaCount(0);
+    });
+
+    conn.on('ImpostorAgendado', (data: { rodadasNaFila: number; agendada: boolean }) => {
+      setImpostorFilaCount(data.rodadasNaFila);
+      if (data.agendada) setImpostorAgendado(true);
+    });
+
+    conn.on('ImpostorPapelPrivado', (data: ImpostorPapelPrivado) => {
+      setImpostorPapel(data);
+    });
+
+    conn.on('ImpostorEstadoAtualizado', (data: ImpostorEstadoCliente) => {
+      setImpostorEstado(data);
+      setImpostorAgendado(false);
+      setImpostorFilaCount(data.rodadasNaFila);
+    });
+
+    conn.on('ImpostorEncerrado', () => {
+      setImpostorEstado(null);
+      setImpostorPapel(null);
+      setImpostorAgendado(false);
+      setImpostorFilaCount(0);
+    });
+
+    conn.on('BombermanAgendado', (data: { agendada: boolean }) => {
+      if (data.agendada) setBombermanAgendado(true);
+    });
+
+    conn.on('BombermanEstadoAtualizado', (data: BombermanEstadoCliente) => {
+      setBombermanEstado(data);
+      setBombermanAgendado(false);
+    });
+
+    conn.on('BombermanEncerrado', () => {
+      setBombermanEstado(null);
+      setBombermanAgendado(false);
+    });
+
+    conn.on('MensagemLobbyRecebida', (data: { id: string; apelido: string; avatar?: string; texto: string }) => {
+      const lado = ladoMsgRef.current;
+      ladoMsgRef.current = lado === 'left' ? 'right' : 'left';
+      const nova: LobbyMensagem = { ...data, lado };
+      setMensagensLobby((prev) => [...prev.slice(-11), nova]);
+      setTimeout(() => {
+        setMensagensLobby((prev) => prev.filter((m) => m.id !== nova.id));
+      }, 8000);
     });
 
     conn.start()
@@ -170,12 +324,14 @@ export const QuizSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
       roleRef.current = 'PLAYER';
       const res = await connectionRef.current.invoke<{
         codigoSala: string;
+        playerId: string;
         tituloJogo: string;
         emojiJogo: string;
         jogadores: JogadorInfo[];
       }>('EntrarNaSala', codigo, apelido, avatar);
 
       setCodigoSala(res.codigoSala);
+      setMeuPlayerId(res.playerId);
       setTituloJogo(res.tituloJogo);
       setEmojiJogo(res.emojiJogo);
       setJogadores(res.jogadores);
@@ -249,6 +405,171 @@ export const QuizSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   };
 
+  const configurarAvancoAutomatico = async (automatico: boolean) => {
+    if (!connectionRef.current) return;
+    setAvancoAutomatico(automatico);
+    try {
+      await connectionRef.current.invoke('ConfigurarAvancoAutomatico', codigoSala, automatico);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erro ao configurar avanço automático');
+    }
+  };
+
+  const adicionarRodadaForca = async (
+    sugestao: string,
+    palavra: string,
+    vidas: number,
+    tempoTurno: number,
+    comecar: boolean
+  ) => {
+    if (!connectionRef.current) return;
+    try {
+      await connectionRef.current.invoke(
+        'AdicionarRodadaForca',
+        codigoSala,
+        sugestao,
+        palavra,
+        vidas,
+        tempoTurno,
+        comecar
+      );
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erro ao adicionar rodada da Forca');
+    }
+  };
+
+  const enviarPreviewForcaTV = async (
+    sugestao: string,
+    palavra: string,
+    vidas: number,
+    tempoTurno: number,
+    ativo: boolean
+  ) => {
+    if (!connectionRef.current) return;
+    try {
+      await connectionRef.current.invoke(
+        'PreviewForcaTV',
+        codigoSala,
+        sugestao,
+        palavra,
+        vidas,
+        tempoTurno,
+        ativo
+      );
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erro ao enviar preview da Forca');
+    }
+  };
+
+  const enviarPalpiteForca = async (palpite: string) => {
+    if (!connectionRef.current) return;
+    try {
+      await connectionRef.current.invoke('EnviarPalpiteForca', codigoSala, palpite);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erro ao enviar palpite');
+    }
+  };
+
+  const encerrarSubJogoForca = async () => {
+    if (!connectionRef.current) return;
+    try {
+      await connectionRef.current.invoke('EncerrarSubJogoForca', codigoSala);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erro ao encerrar SubJogo');
+    }
+  };
+
+  const adicionarRodadaImpostor = async (
+    tema: string,
+    palavraSecreta: string,
+    tempoDiscussao: number,
+    tempoVotacao: number,
+    comecar: boolean
+  ) => {
+    if (!connectionRef.current) return;
+    try {
+      await connectionRef.current.invoke(
+        'AdicionarRodadaImpostor',
+        codigoSala,
+        tema,
+        palavraSecreta,
+        tempoDiscussao,
+        tempoVotacao,
+        comecar
+      );
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erro ao adicionar rodada do Impostor');
+    }
+  };
+
+  const avancarFaseImpostor = async () => {
+    if (!connectionRef.current) return;
+    try {
+      await connectionRef.current.invoke('AvancarFaseImpostor', codigoSala);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erro ao avançar fase do Impostor');
+    }
+  };
+
+  const votarImpostor = async (alvoPlayerId: string) => {
+    if (!connectionRef.current) return;
+    try {
+      await connectionRef.current.invoke('VotarImpostor', codigoSala, alvoPlayerId);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erro ao votar no Impostor');
+    }
+  };
+
+  const encerrarSubJogoImpostor = async () => {
+    if (!connectionRef.current) return;
+    try {
+      await connectionRef.current.invoke('EncerrarSubJogoImpostor', codigoSala);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erro ao encerrar SubJogo Impostor');
+    }
+  };
+
+  const iniciarOuAgendarBomberman = async (duracaoSegundos: number, vidas: number, comecar: boolean) => {
+    if (!connectionRef.current) return;
+    try {
+      await connectionRef.current.invoke('IniciarOuAgendarBomberman', codigoSala, duracaoSegundos, vidas, comecar);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erro ao configurar Bomberman');
+    }
+  };
+
+  const enviarAcaoBomberman = async (acao: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'BOMB') => {
+    if (!connectionRef.current) return;
+    try {
+      await connectionRef.current.invoke('EnviarAcaoBomberman', codigoSala, acao);
+    } catch {
+      // Ignora erros transitórios de input rápido
+    }
+  };
+
+  const encerrarSubJogoBomberman = async () => {
+    if (!connectionRef.current) return;
+    try {
+      await connectionRef.current.invoke('EncerrarSubJogoBomberman', codigoSala);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erro ao encerrar Bomberman');
+    }
+  };
+
+  const openTestPage = (id: TestPageId) => {
+    setActiveTestPage(id);
+    setScreen('TEST_PAGE');
+  };
+
+  const enviarMensagemLobby = async (mensagem: string) => {
+    if (!connectionRef.current || !mensagem.trim()) return;
+    try {
+      await connectionRef.current.invoke('EnviarMensagemLobby', codigoSala, mensagem.trim());
+    } catch {
+      // Silencia erro transitório
+    }
+  };
+
   return (
     <QuizSessionContext.Provider
       value={{
@@ -272,6 +593,26 @@ export const QuizSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
         tvFontScale,
         votantes,
         tvsConectadas,
+        templateEmEdicao,
+        setTemplateEmEdicao,
+        meuPlayerId,
+        avancoAutomatico,
+        forcaEstado,
+        forcaPreview,
+        forcaAgendada,
+        forcaFilaCount,
+        impostorEstado,
+        impostorPapel,
+        impostorAgendado,
+        impostorFilaCount,
+        bombermanEstado,
+        bombermanAgendado,
+        ultimoResultadoQuiz,
+        sandboxMode,
+        activeTestPage,
+        mensagensLobby,
+        openTestPage,
+        enviarMensagemLobby,
         criarSala,
         entrarNaSala,
         parearTV,
@@ -279,6 +620,18 @@ export const QuizSessionProvider: React.FC<{ children: React.ReactNode }> = ({ c
         enviarResposta,
         proximaPergunta,
         aumentarFonteTV,
+        configurarAvancoAutomatico,
+        adicionarRodadaForca,
+        enviarPreviewForcaTV,
+        enviarPalpiteForca,
+        encerrarSubJogoForca,
+        adicionarRodadaImpostor,
+        avancarFaseImpostor,
+        votarImpostor,
+        encerrarSubJogoImpostor,
+        iniciarOuAgendarBomberman,
+        enviarAcaoBomberman,
+        encerrarSubJogoBomberman,
       }}
     >
       {children}

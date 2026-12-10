@@ -5,25 +5,32 @@ import { Pergunta, Rodada } from '../../types/quiz';
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const LETRAS = ['A', 'B', 'C', 'D', 'E'];
 
-const PROMPT_MODELO_MARKDOWN = `# Gerador de Quiz Multiplayer (Formato JSON)
+const PROMPT_MODELO_MARKDOWN = `# Assistente de Criação de Quiz Multiplayer (Passo a Passo)
 
-Gere um quiz completo seguindo **estritamente** as regras e o formato JSON abaixo.
-Retorne **apenas** um bloco JSON válido (sem texto extra antes ou depois).
+Você deve me ajudar a montar um quiz personalizado conduzindo uma **sequência de passos (fazendo uma pergunta por vez)** antes de gerar o JSON final.
 
-## Regras do Quiz
+## Sequência de Passos (Faça 1 pergunta por vez e aguarde minha resposta)
+1. **Passo 1 — Tema e Título:** Pergunte qual será o assunto principal do quiz, o título do jogo e sugira um emoji representativo.
+2. **Passo 2 — Rodadas:** Pergunte quantas rodadas o quiz terá e qual será o tema de cada rodada.
+3. **Passo 3 — Perguntas e Tempo:** Pergunte quantas perguntas cada rodada terá, o nível de dificuldade e o tempo limite por pergunta (entre 5 e 120 segundos).
+4. **Passo 4 — Alternativas e Pontuação:** Pergunte quantas alternativas por pergunta deseja (de 2 a 5, letras A–E) e a pontuação por questão (ex: 100, 150, 200).
+
+## Regra de Entrega Final
+Somente **ao final de todas as perguntas acima**, gere e entregue **apenas um bloco JSON válido** (pronto para copiar e colar) seguindo **estritamente** as regras e o esquema abaixo:
+
 - \`titulo\`: string (nome do jogo)
-- \`emoji\`: string (1 emoji representativo, ex: "🧠")
-- \`tempoLimiteSegundos\`: número inteiro entre 5 e 120 (tempo por pergunta em segundos)
-- \`rodadas\`: lista com 1 ou mais rodadas, cada uma contendo:
-  - \`nomeTema\`: string (tema da rodada)
-  - \`perguntas\`: lista com 1 ou mais perguntas, cada uma contendo:
-    - \`enunciado\`: string (texto da pergunta)
-    - \`valorPontuacao\`: número inteiro positivo (ex: 100, 150, 200)
-    - \`imagemUrl\`: \`null\` (ou URL de imagem opcional)
+- \`emoji\`: string (1 emoji representativo)
+- \`tempoLimiteSegundos\`: número inteiro entre 5 e 120
+- \`rodadas\`: lista com 1 ou mais rodadas:
+  - \`nomeTema\`: string
+  - \`perguntas\`: lista com 1 ou mais perguntas:
+    - \`enunciado\`: string
+    - \`valorPontuacao\`: número inteiro positivo
+    - \`imagemUrl\`: \`null\`
     - \`alternativas\`: lista com **2 a 5** objetos \`{ "letra": "A".."E", "texto": "..." }\`
-    - \`respostaCorreta\`: string com a letra exata da alternativa correta (\`"A"\`, \`"B"\`, \`"C"\`, \`"D"\` ou \`"E"\`)
+    - \`respostaCorreta\`: string (\`"A"\`, \`"B"\`, \`"C"\`, \`"D"\` ou \`"E"\`)
 
-## Exemplo de Estrutura JSON Esperada
+## Esquema JSON Esperado
 \`\`\`json
 {
   "titulo": "Desafio de Tecnologia",
@@ -52,15 +59,20 @@ Retorne **apenas** um bloco JSON válido (sem texto extra antes ou depois).
 \`\`\``;
 
 export const ManualBuilder: React.FC = () => {
-  const { setScreen, criarSala } = useQuizSession();
-  const [titulo, setTitulo] = useState('Meu Quiz Customizado');
-  const [emoji, setEmoji] = useState('🧠');
-  const [tempoLimite, setTempoLimite] = useState(20);
-  const [rodadas, setRodadas] = useState<Rodada[]>([
-    { nomeTema: 'Rodada 1', perguntas: [] },
-  ]);
+  const { setScreen, criarSala, templateEmEdicao, setTemplateEmEdicao } = useQuizSession();
+  const isEditing = !!templateEmEdicao;
+
+  const [titulo, setTitulo] = useState(templateEmEdicao?.titulo || 'Meu Quiz Customizado');
+  const [emoji, setEmoji] = useState(templateEmEdicao?.emoji || '🧠');
+  const [tempoLimite, setTempoLimite] = useState(templateEmEdicao?.tempoLimiteSegundos || 20);
+  const [rodadas, setRodadas] = useState<Rodada[]>(
+    templateEmEdicao?.rodadas?.length
+      ? templateEmEdicao.rodadas
+      : [{ nomeTema: 'Rodada 1', perguntas: [] }]
+  );
 
   const [rodadaIdx, setRodadaIdx] = useState(0);
+  const [perguntaEditandoIdx, setPerguntaEditandoIdx] = useState<number | null>(null);
   const [enunciado, setEnunciado] = useState('');
   const [valorPontuacao, setValorPontuacao] = useState(100);
   const [imagemUrl, setImagemUrl] = useState('');
@@ -74,6 +86,16 @@ export const ManualBuilder: React.FC = () => {
 
   const [salvando, setSalvando] = useState(false);
   const [salvoMsg, setSalvoMsg] = useState<string | null>(null);
+
+  const limparFormularioPergunta = () => {
+    setPerguntaEditandoIdx(null);
+    setEnunciado('');
+    setValorPontuacao(100);
+    setImagemUrl('');
+    setAlternativas(['', '', '', '']);
+    setRespostaCorreta('A');
+    setErroPergunta(null);
+  };
 
   const handleUploadImagem = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -90,7 +112,7 @@ export const ManualBuilder: React.FC = () => {
     }
   };
 
-  const adicionarPergunta = () => {
+  const salvarPerguntaNaRodada = () => {
     if (!enunciado.trim()) {
       setErroPergunta('⚠️ O campo "Nova Pergunta" é obrigatório.');
       return;
@@ -107,7 +129,7 @@ export const ManualBuilder: React.FC = () => {
 
     setErroPergunta(null);
 
-    const nova: Pergunta = {
+    const perguntaMontada: Pergunta = {
       enunciado: enunciado.trim(),
       valorPontuacao,
       imagemUrl: imagemUrl.trim() || null,
@@ -116,15 +138,46 @@ export const ManualBuilder: React.FC = () => {
     };
 
     setRodadas((prev) =>
-      prev.map((r, idx) =>
-        idx === rodadaIdx ? { ...r, perguntas: [...r.perguntas, nova] } : r
-      )
+      prev.map((r, idx) => {
+        if (idx !== rodadaIdx) return r;
+        if (perguntaEditandoIdx !== null) {
+          return {
+            ...r,
+            perguntas: r.perguntas.map((p, pIdx) =>
+              pIdx === perguntaEditandoIdx ? perguntaMontada : p
+            ),
+          };
+        }
+        return { ...r, perguntas: [...r.perguntas, perguntaMontada] };
+      })
     );
 
-    setEnunciado('');
-    setImagemUrl('');
-    setAlternativas(['', '', '', '']);
-    setRespostaCorreta('A');
+    limparFormularioPergunta();
+  };
+
+  const carregarPerguntaParaEdicao = (p: Pergunta, idx: number) => {
+    setPerguntaEditandoIdx(idx);
+    setEnunciado(p.enunciado);
+    setValorPontuacao(p.valorPontuacao);
+    setImagemUrl(p.imagemUrl || '');
+    const texts = p.alternativas.map((a) => a.texto);
+    while (texts.length < 4) texts.push('');
+    setAlternativas(texts.slice(0, 5));
+    setRespostaCorreta(p.respostaCorreta || 'A');
+    setErroPergunta(null);
+  };
+
+  const removerPergunta = (idx: number) => {
+    setRodadas((prev) =>
+      prev.map((r, rIdx) =>
+        rIdx === rodadaIdx
+          ? { ...r, perguntas: r.perguntas.filter((_, pIdx) => pIdx !== idx) }
+          : r
+      )
+    );
+    if (perguntaEditandoIdx === idx) {
+      limparFormularioPergunta();
+    }
   };
 
   const adicionarRodada = () => {
@@ -133,6 +186,14 @@ export const ManualBuilder: React.FC = () => {
       { nomeTema: `Rodada ${prev.length + 1}`, perguntas: [] },
     ]);
     setRodadaIdx(rodadas.length);
+    limparFormularioPergunta();
+  };
+
+  const removerRodadaAtual = () => {
+    if (rodadas.length <= 1) return;
+    setRodadas((prev) => prev.filter((_, idx) => idx !== rodadaIdx));
+    setRodadaIdx((prev) => Math.max(0, prev - 1));
+    limparFormularioPergunta();
   };
 
   const copiarModeloMarkdown = async () => {
@@ -199,6 +260,7 @@ export const ManualBuilder: React.FC = () => {
 
       setRodadas(rodadasNormalizadas);
       setRodadaIdx(0);
+      limparFormularioPergunta();
       setModeloMsg(
         `✅ Quiz importado: ${rodadasNormalizadas.length} rodada(s) e ${totalImportadas} pergunta(s)!`
       );
@@ -224,10 +286,16 @@ export const ManualBuilder: React.FC = () => {
     setSalvando(true);
     setSalvoMsg(null);
     try {
-      const res = await fetch(`${API_BASE}/api/templates`, {
-        method: 'POST',
+      const url = isEditing
+        ? `${API_BASE}/api/templates/${templateEmEdicao.id}`
+        : `${API_BASE}/api/templates`;
+      const method = isEditing ? 'PUT' : 'POST';
+
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          id: templateEmEdicao?.id || '',
           titulo: titulo.trim() || 'Meu Quiz Customizado',
           emoji: emoji.trim() || '🧠',
           tempoLimiteSegundos: tempoLimite,
@@ -235,7 +303,13 @@ export const ManualBuilder: React.FC = () => {
         }),
       });
       if (res.ok) {
-        setSalvoMsg('✅ Quiz salvo no banco com sucesso!');
+        const saved = await res.json();
+        setTemplateEmEdicao(saved);
+        setSalvoMsg(
+          isEditing
+            ? '✅ Alterações salvas no banco com sucesso!'
+            : '✅ Quiz salvo no banco com sucesso!'
+        );
       } else {
         setSalvoMsg('❌ Erro ao salvar quiz no banco.');
       }
@@ -246,9 +320,11 @@ export const ManualBuilder: React.FC = () => {
     }
   };
 
+  const rodadaAtual = rodadas[rodadaIdx] || rodadas[0];
+
   return (
     <div className="card builder-card">
-      <h2>✍️ Criar Quiz do Zero</h2>
+      <h2>{isEditing ? '✏️ Editar Quiz Salvo' : '✍️ Criar Quiz do Zero'}</h2>
 
       <div className="modelo-pronto-box">
         <label htmlFor="modelo-pronto">Modelo Pronto (Cole o JSON gerado pela IA)</label>
@@ -323,7 +399,10 @@ export const ManualBuilder: React.FC = () => {
             key={idx}
             type="button"
             className={`tab-btn ${idx === rodadaIdx ? 'active' : ''}`}
-            onClick={() => setRodadaIdx(idx)}
+            onClick={() => {
+              setRodadaIdx(idx);
+              limparFormularioPergunta();
+            }}
           >
             {r.nomeTema} ({r.perguntas.length})
           </button>
@@ -331,6 +410,11 @@ export const ManualBuilder: React.FC = () => {
         <button type="button" className="tab-btn add-tab" onClick={adicionarRodada}>
           + Rodada
         </button>
+        {rodadas.length > 1 && (
+          <button type="button" className="tab-btn" onClick={removerRodadaAtual}>
+            🗑️ Remover Rodada
+          </button>
+        )}
       </div>
 
       <div className="rodada-editor">
@@ -339,7 +423,7 @@ export const ManualBuilder: React.FC = () => {
           <input
             id="tema-rodada"
             type="text"
-            value={rodadas[rodadaIdx].nomeTema}
+            value={rodadaAtual.nomeTema}
             onChange={(e) =>
               setRodadas((prev) =>
                 prev.map((r, idx) =>
@@ -350,8 +434,44 @@ export const ManualBuilder: React.FC = () => {
           />
         </div>
 
+        {rodadaAtual.perguntas.length > 0 && (
+          <div className="questions-preview-list">
+            <label>Perguntas da Rodada ({rodadaAtual.perguntas.length})</label>
+            {rodadaAtual.perguntas.map((p, idx) => (
+              <div
+                key={idx}
+                className={`question-preview-item ${perguntaEditandoIdx === idx ? 'editing' : ''}`}
+              >
+                <span className="question-preview-text">
+                  {idx + 1}. {p.enunciado} ({p.valorPontuacao} pts • Correta: {p.respostaCorreta})
+                </span>
+                <div className="question-preview-actions">
+                  <button
+                    type="button"
+                    className="btn-icon-sm"
+                    onClick={() => carregarPerguntaParaEdicao(p, idx)}
+                    title="Editar pergunta"
+                  >
+                    ✏️
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-icon-sm"
+                    onClick={() => removerPergunta(idx)}
+                    title="Remover pergunta"
+                  >
+                    🗑️
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="field-group">
-          <label htmlFor="nova-pergunta">Nova Pergunta *</label>
+          <label htmlFor="nova-pergunta">
+            {perguntaEditandoIdx !== null ? 'Editar Pergunta *' : 'Nova Pergunta *'}
+          </label>
           <input
             id="nova-pergunta"
             type="text"
@@ -436,15 +556,31 @@ export const ManualBuilder: React.FC = () => {
 
         {erroPergunta && <p className="validation-error">{erroPergunta}</p>}
 
-        <button type="button" className="btn-secondary" onClick={adicionarPergunta}>
-          + Adicionar Pergunta à Rodada
-        </button>
+        <div className="actions-row" style={{ marginTop: '0.5rem' }}>
+          <button type="button" className="btn-secondary" onClick={salvarPerguntaNaRodada}>
+            {perguntaEditandoIdx !== null
+              ? '💾 Atualizar Pergunta'
+              : '+ Adicionar Pergunta à Rodada'}
+          </button>
+          {perguntaEditandoIdx !== null && (
+            <button type="button" className="btn-secondary" onClick={limparFormularioPergunta}>
+              Cancelar Edição
+            </button>
+          )}
+        </div>
       </div>
 
       {salvoMsg && <p className="subtitle" style={{ marginTop: '1rem' }}>{salvoMsg}</p>}
 
       <div className="actions-row">
-        <button className="btn-secondary" onClick={() => setScreen('WIZARD_STEP1')}>
+        <button
+          className="btn-secondary"
+          onClick={() => {
+            const destino = isEditing ? 'WIZARD_TEMPLATES' : 'WIZARD_STEP1';
+            setTemplateEmEdicao(null);
+            setScreen(destino);
+          }}
+        >
           ← Voltar
         </button>
         <button
@@ -453,7 +589,11 @@ export const ManualBuilder: React.FC = () => {
           disabled={totalPerguntas === 0 || salvando}
           onClick={salvarQuizNoBanco}
         >
-          {salvando ? 'Salvando...' : '💾 Salvar Quiz'}
+          {salvando
+            ? 'Salvando...'
+            : isEditing
+              ? '💾 Salvar Alterações'
+              : '💾 Salvar Quiz'}
         </button>
         <button
           className="btn-primary"

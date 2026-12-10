@@ -2,7 +2,7 @@ import React from 'react';
 import { useQuizSession } from '../../contexts/QuizSessionContext';
 
 export const Step1FormatChoice: React.FC = () => {
-  const { setScreen } = useQuizSession();
+  const { setScreen, setTemplateEmEdicao } = useQuizSession();
 
   return (
     <div className="card">
@@ -10,7 +10,13 @@ export const Step1FormatChoice: React.FC = () => {
       <p className="subtitle">Como deseja montar o seu quiz?</p>
 
       <div className="choice-grid">
-        <button className="choice-card" onClick={() => setScreen('WIZARD_MANUAL')}>
+        <button
+          className="choice-card"
+          onClick={() => {
+            setTemplateEmEdicao(null);
+            setScreen('WIZARD_MANUAL');
+          }}
+        >
           <span className="choice-icon">✍️</span>
           <strong>Criar do zero</strong>
           <span>Crie rodadas e perguntas manualmente</span>

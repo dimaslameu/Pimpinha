@@ -1,7 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { useQuizSession } from '../../contexts/QuizSessionContext';
+import { TestPageId } from '../../types/quiz';
 
 const AVATARES_PADRAO = ['😀', '🦊', '🐼', '🦁', '🐸', '🤖', '👽', '🦄'];
+
+const SANDBOX_PAGES: { id: TestPageId; label: string }[] = [
+  { id: 'home', label: '🏠 Home' },
+  { id: 'wizard-step1', label: '1️⃣ Wizard Passo 1' },
+  { id: 'wizard-manual', label: '✍️ Criar do Zero' },
+  { id: 'wizard-templates', label: '📦 Modelos Prontos' },
+  { id: 'host-lobby', label: '📢 Host Lobby' },
+  { id: 'host-control', label: '🎮 Host Controle' },
+  { id: 'player-lobby', label: '⏳ Jogador Lobby' },
+  { id: 'player-quiz', label: '❓ Jogador Quiz' },
+  { id: 'player-forca', label: '🪢 Jogador Forca' },
+  { id: 'player-impostor', label: '🕵️ Jogador Impostor' },
+  { id: 'player-bomberman', label: '💣 Jogador Bomberman' },
+  { id: 'tv-waiting', label: '📺 TV Espera' },
+  { id: 'tv-quiz', label: '📊 TV Quiz' },
+  { id: 'tv-forca', label: '🪢 TV Forca' },
+  { id: 'tv-impostor', label: '🕵️ TV Impostor' },
+  { id: 'tv-bomberman', label: '💣 TV Bomberman' },
+];
 
 const comprimirImagem = (file: File, maxSize = 128, quality = 0.7): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -26,7 +46,7 @@ const comprimirImagem = (file: File, maxSize = 128, quality = 0.7): Promise<stri
   });
 
 export const HomeScreen: React.FC = () => {
-  const { setScreen, entrarNaSala, parearTV, connected } = useQuizSession();
+  const { setScreen, entrarNaSala, parearTV, connected, sandboxMode, openTestPage } = useQuizSession();
   const [codigo, setCodigo] = useState('');
   const [apelido, setApelido] = useState('');
   const [avatar, setAvatar] = useState(AVATARES_PADRAO[0]);
@@ -74,6 +94,7 @@ export const HomeScreen: React.FC = () => {
         <label>Código da Sala ou Código para TV</label>
         <input
           type="text"
+          inputMode="numeric"
           placeholder="Ex: 482910 ou TV-9382"
           value={codigo}
           onChange={(e) => setCodigo(e.target.value)}
@@ -138,6 +159,25 @@ export const HomeScreen: React.FC = () => {
       >
         ✨ Criar Sala
       </button>
+
+      {sandboxMode && (
+        <div className="sandbox-section">
+          <hr className="lobby-divider" />
+          <h3>🧪 Modo Sandbox — Páginas de Teste</h3>
+          <div className="sandbox-grid">
+            {SANDBOX_PAGES.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="sandbox-btn"
+                onClick={() => openTestPage(p.id)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

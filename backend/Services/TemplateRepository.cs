@@ -36,28 +36,53 @@ public class TemplateRepository
             template.Id = Guid.NewGuid().ToString("N");
 
         template.CriadoEm = DateTime.UtcNow;
+        NormalizarRodadas(template.Id, template.Rodadas);
 
-        for (var rIdx = 0; rIdx < template.Rodadas.Count; rIdx++)
+        _db.JogosProntos.Add(template);
+        await _db.SaveChangesAsync();
+        return template;
+    }
+
+    public async Task<JogoPronto?> UpdateAsync(string id, JogoPronto updated)
+    {
+        var existing = await _db.JogosProntos
+            .Include(j => j.Rodadas)
+                .ThenInclude(r => r.Perguntas)
+                    .ThenInclude(p => p.Alternativas)
+            .FirstOrDefaultAsync(j => j.Id == id);
+
+        if (existing == null)
+            return null;
+
+        existing.Titulo = updated.Titulo;
+        existing.Emoji = updated.Emoji;
+        existing.TempoLimiteSegundos = updated.TempoLimiteSegundos;
+
+        _db.Rodadas.RemoveRange(existing.Rodadas);
+        existing.Rodadas = updated.Rodadas;
+        NormalizarRodadas(existing.Id, existing.Rodadas);
+
+        await _db.SaveChangesAsync();
+        return existing;
+    }
+
+    private static void NormalizarRodadas(string templateId, List<Rodada> rodadas)
+    {
+        for (var rIdx = 0; rIdx < rodadas.Count; rIdx++)
         {
-            var rodada = template.Rodadas[rIdx];
-            if (string.IsNullOrWhiteSpace(rodada.Id))
-                rodada.Id = Guid.NewGuid().ToString("N");
-            rodada.JogoProntoId = template.Id;
+            var rodada = rodadas[rIdx];
+            rodada.Id = Guid.NewGuid().ToString("N");
+            rodada.JogoProntoId = templateId;
             rodada.Ordem = rIdx;
 
             for (var pIdx = 0; pIdx < rodada.Perguntas.Count; pIdx++)
             {
                 var pergunta = rodada.Perguntas[pIdx];
-                if (string.IsNullOrWhiteSpace(pergunta.Id))
-                    pergunta.Id = Guid.NewGuid().ToString("N");
+                pergunta.Id = Guid.NewGuid().ToString("N");
                 pergunta.RodadaId = rodada.Id;
                 pergunta.Ordem = pIdx;
             }
         }
-
-        _db.JogosProntos.Add(template);
-        await _db.SaveChangesAsync();
-        return template;
     }
 
     public async Task SeedIfEmptyAsync()

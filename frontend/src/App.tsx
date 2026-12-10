@@ -8,6 +8,7 @@ import { Step2HostLobby } from './components/wizard/Step2HostLobby';
 import { HostGameControl } from './components/wizard/HostGameControl';
 import { PlayerLobby, PlayerGameView } from './components/player/PlayerViews';
 import { TvWaitingView, TvDashboardView } from './components/tv/TvViews';
+import { TestPageContainer } from './components/test/TestPages';
 
 const ScreenRouter: React.FC = () => {
   const { screen, error, clearError } = useQuizSession();
@@ -34,6 +35,8 @@ const ScreenRouter: React.FC = () => {
         return <TvWaitingView />;
       case 'TV_DASHBOARD':
         return <TvDashboardView />;
+      case 'TEST_PAGE':
+        return <TestPageContainer />;
     }
   };
 
